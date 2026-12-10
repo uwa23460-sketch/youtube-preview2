@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YouTube リンクプレビュー</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b23; --panel2:#1e242e; --line:#2a3240;
+    --fg:#e6ecf4; --muted:#93a0b4; --accent:#ff4d5e; --accent2:#59a7ff;
+    --ok:#3ddc97; --warn:#ffb648;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:radial-gradient(1200px 600px at 80% -10%, #1a2333 0%, var(--bg) 55%) fixed;
+    color:var(--fg);
+    font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+    padding:24px 16px 80px;
+  }
+  .wrap{max-width:980px;margin:0 auto}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+  .logo{
+    width:38px;height:38px;border-radius:10px;flex:0 0 auto;
+    background:linear-gradient(145deg,#ff4d5e,#c9182b);
+    display:grid;place-items:center;box-shadow:0 6px 18px rgba(255,77,94,.28);
+  }
+  .logo svg{display:block}
+  h1{font-size:19px;margin:0;letter-spacing:.01em}
+  .sub{color:var(--muted);font-size:12.5px;margin:2px 0 0}
+  .panel{
+    background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:16px;margin-top:18px;
+  }
+  textarea{
+    width:100%;min-height:104px;resize:vertical;border-radius:12px;
+    border:1px solid var(--line);background:#0b0f14;color:var(--fg);
+    padding:12px 14px;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    outline:none;
+  }
+  textarea:focus{border-color:#3d4a5e;box-shadow:0 0 0 3px rgba(89,167,255,.12)}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+  button{
+    font:inherit;font-size:13px;border-radius:10px;padding:8px 14px;cursor:pointer;
+    border:1px solid var(--line);background:var(--panel2);color:var(--fg);
+    transition:background .12s,border-color .12s,transform .06s;
+  }
+  button:hover{background:#252d3a;border-color:#3a4557}
+  button:active{transform:translateY(1px)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  button.primary:hover{background:#ff5f6e}
+  button.ghost{background:transparent}
+  button.sm{padding:5px 10px;font-size:12px;border-radius:8px}
+  .spacer{flex:1 1 auto}
+  label.field{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12.5px;flex:1 1 320px}
+  input[type=text]{
+    flex:1 1 auto;min-width:0;background:#0b0f14;border:1px solid var(--line);color:var(--fg);
+    border-radius:9px;padding:7px 10px;font:12.5px ui-monospace,Menlo,Consolas,monospace;outline:none;
+  }
+  input[type=text]:focus{border-color:#3d4a5e}
+  .hint{color:var(--muted);font-size:11.5px;margin-top:6px}
+  .hint code{background:#0b0f14;border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;margin-top:18px}
+  .card{
+    background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;
+    display:flex;flex-direction:column;
+  }
+  .thumb{
+    position:relative;aspect-ratio:16/9;background:#0b0f14;display:grid;place-items:center;overflow:hidden;
+  }
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .thumb iframe{width:100%;height:100%;border:0;display:block}
+  .thumb .badge{
+    position:absolute;left:8px;top:8px;background:rgba(0,0,0,.72);color:#fff;
+    font-size:11px;padding:3px 7px;border-radius:6px;letter-spacing:.02em;
+  }
+  .thumb .fail{
+    position:absolute;inset:0;display:grid;place-items:center;text-align:center;
+    color:var(--muted);font-size:12px;padding:16px;line-height:1.5;
+  }
+  .body{padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px;flex:1 1 auto}
+  .title{font-weight:600;font-size:14px;line-height:1.45;word-break:break-word}
+  .title.unknown{color:var(--muted);font-weight:500}
+  .meta{display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px;color:var(--muted)}
+  .meta span{background:#0b0f14;border:1px solid var(--line);border-radius:6px;padding:2px 7px;font-family:ui-monospace,Menlo,Consolas,monospace}
+  .actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:4px}
+  .notice{color:var(--warn);font-size:11.5px}
+  .empty{color:var(--muted);text-align:center;padding:34px 10px;font-size:13px}
+  .hist{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .chip{
+    display:flex;align-items:center;gap:7px;max-width:100%;
+    background:var(--panel2);border:1px solid var(--line);border-radius:999px;
+    padding:5px 12px 5px 6px;font-size:12px;cursor:pointer;color:var(--fg);
+  }
+  .chip:hover{border-color:#3a4557;background:#252d3a}
+  .chip img{width:30px;height:22px;object-fit:cover;border-radius:4px;background:#0b0f14}
+  .chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:210px}
+  .chip .x{color:var(--muted);font-size:14px;line-height:1;padding:0 2px}
+  .chip .x:hover{color:var(--accent)}
+  .sectionhead{display:flex;align-items:center;gap:10px;margin:26px 0 0;font-size:12.5px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+
+  #toast{
+    position:fixed;left:50%;bottom:28px;transform:translate(-50%,12px);
+    background:#e9eef6;color:#10151c;font-size:12.5px;font-weight:600;
+    padding:9px 16px;border-radius:999px;opacity:0;pointer-events:none;
+    transition:opacity .18s,transform .18s;box-shadow:0 10px 30px rgba(0,0,0,.4);
+    z-index:50;
+  }
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+  @media (max-width:520px){
+    body{padding:16px 10px 60px}
+    .panel{padding:12px;border-radius:14px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 7.5v9l7.5-4.5L9 7.5z" fill="#fff"/></svg>
+    </div>
+    <div>
+      <h1>YouTube リンクプレビュー</h1>
+      <p class="sub">URLを貼ると、埋め込みコード・サムネイル・Markdownリンクに変換します。外部送信なし、全部ブラウザ内で完結。</p>
+    </div>
+  </header>
+
+  <section class="panel">
+    <textarea id="input" spellcheck="false" placeholder="https://www.youtube.com/watch?v=dQw4w9WgXcQ
+https://youtu.be/dQw4w9WgXcQ?t=42
+https://www.youtube.com/shorts/xxxxxxxxxxx
+dQw4w9WgXcQ  ← 11文字の動画IDだけでもOK"></textarea>
+    <div class="row">
+      <button class="primary" id="run">プレビュー</button>
+      <button class="ghost" id="clear">クリア</button>
+      <span class="spacer"></span>
+      <button class="sm" id="paste">クリップボードから貼り付け</button>
+    </div>
+    <div class="row">
+      <label class="field">画像プロキシ
+        <input type="text" id="proxy" placeholder="例: https://wsrv.nl/?url={url}" spellcheck="false">
+      </label>
+      <button class="sm ghost" id="saveProxy">保存</button>
+    </div>
+    <p class="hint">サムネイル（<code>i.ytimg.com</code>）が遮断されている環境では、上の欄に画像プロキシを入れてください。<code>{url}</code> を元画像URLに置き換えます。設定はこのブラウザに保存されます。</p>
+  </section>
+
+  <div class="sectionhead" id="resHead" hidden><span>プレビュー</span></div>
+  <div class="grid" id="results"></div>
+
+  <div class="sectionhead" id="histHead" hidden><span>履歴</span><span class="spacer"></span><button class="sm ghost" id="clearHist">履歴を消す</button></div>
+  <div class="hist" id="history"></div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var ID_RE = /^[A-Za-z0-9_-]{11}$/;
+  var STORE = { proxy: "ytp.proxy", hist: "ytp.history", titles: "ytp.titles" };
+  var MAX_HISTORY = 24;
+
+  var $ = function (sel) { return document.querySelector(sel); };
+
+  function load(key, fallback) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw === null ? fallback : JSON.parse(raw);
+    } catch (e) { return fallback; }
+  }
+  function save(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+  }
+
+  var state = {
+    proxy: String(load(STORE.proxy, "") || ""),
+    history: load(STORE.hist, []) || [],
+    titles: load(STORE.titles, {}) || {},
+    lastResults: []
+  };
+
+  /* ---------- URL parsing ---------- */
+
+  function parseTimeParam(value) {
+    if (!value) return 0;
+    value = String(value).trim();
+    if (/^\d+$/.test(value)) return parseInt(value, 10);
+    var m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/i.exec(value);
+    if (!m || (!m[1] && !m[2] && !m[3])) return 0;
+    return (parseInt(m[1] || "0", 10) * 3600) + (parseInt(m[2] || "0", 10) * 60) + parseInt(m[3] || "0", 10);
+  }
+
+  function watchUrl(id, start) {
+    return "https://www.youtube.com/watch?v=" + id + (start ? "&t=" + start + "s" : "");
+  }
+
+  function parseToken(token) {
+    if (ID_RE.test(token)) return { id: token, start: 0 };
+    var raw = token;
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) raw = "https://" + raw;
+    var u;
+    try { u = new URL(raw); } catch (e) { return null; }
+
+    var host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, "");
+    if (host !== "youtube.com" && host !== "youtu.be" && host !== "youtube-nocookie.com") return null;
+
+    var id = null;
+    var parts = u.pathname.split("/").filter(Boolean);
+
+    if (host === "youtu.be") {
+      id = parts[0];
+    } else if (parts[0] === "watch") {
+      id = u.searchParams.get("v");
+    } else if (parts[0] === "shorts" || parts[0] === "embed" || parts[0] === "live" || parts[0] === "v" || parts[0] === "e") {
+      id = parts[1];
+    }
+
+    if (!id || !ID_RE.test(id)) return null;
+
+    var start = parseTimeParam(
+      u.searchParams.get("t") || u.searchParams.get("start") || u.searchParams.get("time_continue")
+    );
+    return { id: id, start: start };
+  }
+
+  function parseInput(text) {
+    var seen = {};
+    var out = [];
+    var tokens = String(text).split(/[\s,、]+/);
+    for (var i = 0; i < tokens.length; i++) {
+      var t = tokens[i].trim();
+      if (!t) continue;
+      var r = parseToken(t);
+      if (!r) continue;
+      if (seen[r.id]) continue;
+      seen[r.id] = true;
+      out.push(r);
+    }
+    return out;
+  }
+
+  /* ---------- output builders ---------- */
+
+  function baseThumb(id) {
+    return "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg";
+  }
+
+  function thumbUrl(id) {
+    var base = baseThumb(id);
+    var proxy = state.proxy.trim();
+    if (!proxy) return base;
+    if (proxy.indexOf("{url}") !== -1) {
+      return proxy.split("{url}").join(encodeURIComponent(base));
+    }
+    return proxy + encodeURIComponent(base);
+  }
+
+  function embedCode(id, start) {
+    var params = ["playsinline=1"];
+    if (start) params.push("start=" + encodeURIComponent(start));
+    var src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(id) + "?" + params.join("&");
+    return '<iframe width="560" height="315" src="' + src + '" title="YouTube video player" ' +
+      'frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" ' +
+      'referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>';
+  }
+
+  function markdownLink(title, id, start) {
+    var label = title || "YouTube動画 " + id;
+    return "[" + label.replace(/[\[\]]/g, "") + "](" + watchUrl(id, start) + ")";
+  }
+
+  /* ---------- title lookup ---------- */
+
+  function fetchTitle(id) {
+    if (state.titles[id]) return Promise.resolve(state.titles[id]);
+
+    var endpoints = [
+      "https://www.youtube.com/oembed?url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + id) + "&format=json",
+      "https://noembed.com/embed?url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + id)
+    ];
+
+    function attempt(i) {
+      if (i >= endpoints.length) return Promise.resolve(null);
+      return fetchJson(endpoints[i]).then(function (data) {
+        if (data && typeof data.title === "string" && data.title.trim()) {
+          var title = data.title.trim();
+          state.titles[id] = title;
+          save(STORE.titles, state.titles);
+          return title;
+        }
+        return attempt(i + 1);
+      }).catch(function () { return attempt(i + 1); });
+    }
+    return attempt(0);
+  }
+
+  function fetchJson(url) {
+    return new Promise(function (resolve, reject) {
+      var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      var timer = setTimeout(function () {
+        if (controller) controller.abort();
+        reject(new Error("timeout"));
+      }, 6000);
+      fetch(url, { mode: "cors", signal: controller ? controller.signal : undefined })
+        .then(function (res) {
+          if (!res.ok) throw new Error("http " + res.status);
+          return res.json();
+        })
+        .then(function (data) { clearTimeout(timer); resolve(data); })
+        .catch(function (err) { clearTimeout(timer); reject(err); });
+    });
+  }
+
+  /* ---------- rendering ---------- */
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function toast(message) {
+    var t = $("#toast");
+    t.textContent = message;
+    t.classList.add("show");
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(function () { t.classList.remove("show"); }, 1600);
+  }
+
+  function copy(text, label) {
+    function done(ok) {
+      toast(ok ? (label || "コピーしました") : "コピーできませんでした。手動で選択してください");
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { fallback(); });
+    } else {
+      fallback();
+    }
+    function fallback() {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(ta);
+      done(ok);
+    }
+  }
+
+  function buildCard(item) {
+    var id = item.id;
+    var card = el("article", "card");
+
+    var thumb = el("div", "thumb");
+
+    function rebuildThumb() {
+      thumb.innerHTML = "";
+      var img = new Image();
+      img.alt = "";
+      img.loading = "lazy";
+      img.src = thumbUrl(id);
+      img.onerror = function () {
+        img.remove();
+        var fail = el("div", "fail", "サムネイルを読み込めません。画像プロキシを設定すると表示できる場合があります。");
+        thumb.appendChild(fail);
+      };
+      thumb.appendChild(img);
+      if (item.start) {
+        thumb.appendChild(el("div", "badge", "開始 " + formatTime(item.start)));
+      }
+    }
+
+    rebuildThumb();
+    card.appendChild(thumb);
+
+    var body = el("div", "body");
+    var titleEl = el("div", "title", "タイトル取得中…");
+    body.appendChild(titleEl);
+
+    var meta = el("div", "meta");
+    meta.appendChild(el("span", null, id));
+    if (item.start) meta.appendChild(el("span", null, "t=" + item.start + "s"));
+    body.appendChild(meta);
+
+    var actions = el("div", "actions");
+    var mk = function (label, fn, cls) {
+      var b = el("button", "sm" + (cls ? " " + cls : ""), label);
+      b.type = "button";
+      b.addEventListener("click", fn);
+      actions.appendChild(b);
+      return b;
+    };
+
+    var openBtn = mk("元動画を開く", function () {
+      window.open(watchUrl(id, item.start), "_blank", "noopener");
+    });
+
+    var title = null;
+
+    mk("埋め込みコード", function () {
+      copy(embedCode(id, item.start), "埋め込みコードをコピーしました");
+    });
+    mk("サムネイルURL", function () {
+      copy(thumbUrl(id), "サムネイルURLをコピーしました");
+    });
+    var mdBtn = mk("Markdown", function () {
+      copy(markdownLink(title, id, item.start), "Markdownリンクをコピーしました");
+    });
+
+    var playing = false;
+    var playBtn = mk("▶ プレイヤーを開く", function () {
+      playing = !playing;
+      if (playing) {
+        var iframe = document.createElement("iframe");
+        var params = ["playsinline=1"];
+        if (item.start) params.push("start=" + encodeURIComponent(item.start));
+        iframe.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(id) + "?" + params.join("&");
+        iframe.title = "YouTube video player";
+        iframe.referrerPolicy = "strict-origin-when-cross-origin";
+        iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+        iframe.allowFullscreen = true;
+        iframe.setAttribute("allowfullscreen", "");
+        thumb.innerHTML = "";
+        thumb.appendChild(iframe);
+        playBtn.textContent = "■ 埋め込みを閉じる";
+        if (location.protocol === "file:") {
+          toast("ローカルファイルでは再生できない場合があります。HTTPSで公開して試してください");
+        }
+      } else {
+        rebuildThumb();
+        playBtn.textContent = "▶ プレイヤーを開く";
+      }
+    });
+
+    body.appendChild(actions);
+    card.appendChild(body);
+
+    // title
+    if (state.titles[id]) {
+      title = state.titles[id];
+      titleEl.textContent = title;
+    } else {
+      fetchTitle(id).then(function (t) {
+        if (t) {
+          title = t;
+          titleEl.textContent = t;
+          addHistory(id, t);
+        } else {
+          titleEl.textContent = "タイトル不明（取得が遮断されています）";
+          titleEl.classList.add("unknown");
+          var notice = el("p", "notice", "動画IDと埋め込みコードは生成済みです。この環境ではタイトルだけ取得できませんでした。");
+          body.insertBefore(notice, actions);
+        }
+      });
+    }
+
+    return card;
+  }
+
+  function formatTime(total) {
+    var h = Math.floor(total / 3600);
+    var m = Math.floor((total % 3600) / 60);
+    var s = total % 60;
+    var out = "";
+    if (h) out += h + ":";
+    out += (h ? String(m).padStart(2, "0") : String(m)) + ":" + String(s).padStart(2, "0");
+    return out;
+  }
+
+  function renderResults(items) {
+    state.lastResults = items;
+    var grid = $("#results");
+    grid.innerHTML = "";
+    $("#resHead").hidden = items.length === 0;
+    if (!items.length) return;
+    items.forEach(function (item) { grid.appendChild(buildCard(item)); });
+  }
+
+  /* ---------- history ---------- */
+
+  function addHistory(id, title) {
+    var list = state.history.filter(function (h) { return h.id !== id; });
+    list.unshift({ id: id, title: title, at: Date.now() });
+    state.history = list.slice(0, MAX_HISTORY);
+    save(STORE.hist, state.history);
+    renderHistory();
+  }
+
+  function renderHistory() {
+    var box = $("#history");
+    box.innerHTML = "";
+    $("#histHead").hidden = state.history.length === 0;
+    state.history.forEach(function (h) {
+      var chip = el("div", "chip");
+      var img = new Image();
+      img.src = thumbUrl(h.id);
+      img.alt = "";
+      img.onerror = function () { img.style.visibility = "hidden"; };
+      chip.appendChild(img);
+      chip.appendChild(el("span", null, h.title || h.id));
+      var x = el("span", "x", "×");
+      x.title = "履歴から消す";
+      x.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        state.history = state.history.filter(function (o) { return o.id !== h.id; });
+        save(STORE.hist, state.history);
+        renderHistory();
+      });
+      chip.appendChild(x);
+      chip.addEventListener("click", function () {
+        $("#input").value = watchUrl(h.id, 0);
+        run();
+      });
+      box.appendChild(chip);
+    });
+  }
+
+  /* ---------- wiring ---------- */
+
+  function run() {
+    var text = $("#input").value;
+    var items = parseInput(text);
+    if (!items.length) {
+      renderResults([]);
+      $("#results").innerHTML = '<div class="empty">YouTubeのURLが見つかりませんでした。watch / youtu.be / shorts / live / embed の形式か、11文字の動画IDを入れてください。</div>';
+      $("#resHead").hidden = false;
+      return;
+    }
+    renderResults(items);
+    items.forEach(function (item) {
+      if (state.titles[item.id]) addHistory(item.id, state.titles[item.id]);
+    });
+  }
+
+  function init() {
+    $("#proxy").value = state.proxy;
+    renderHistory();
+
+    $("#run").addEventListener("click", run);
+    $("#clear").addEventListener("click", function () {
+      $("#input").value = "";
+      renderResults([]);
+      $("#resHead").hidden = true;
+      $("#input").focus();
+    });
+    $("#paste").addEventListener("click", function () {
+      if (!navigator.clipboard || !navigator.clipboard.readText) {
+        toast("この環境では貼り付けボタンが使えません");
+        return;
+      }
+      navigator.clipboard.readText().then(function (text) {
+        $("#input").value = text;
+        run();
+      }, function () { toast("クリップボードを読めませんでした"); });
+    });
+    $("#saveProxy").addEventListener("click", function () {
+      state.proxy = $("#proxy").value.trim();
+      save(STORE.proxy, state.proxy);
+      toast("画像プロキシを保存しました");
+      if (state.lastResults.length) renderResults(state.lastResults);
+    });
+    $("#clearHist").addEventListener("click", function () {
+      state.history = [];
+      save(STORE.hist, state.history);
+      renderHistory();
+    });
+
+    $("#input").addEventListener("keydown", function (ev) {
+      if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter") {
+        ev.preventDefault();
+        run();
+      }
+    });
+
+    var q = new URLSearchParams(location.search).get("u");
+    if (q) {
+      $("#input").value = q;
+      run();
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>
